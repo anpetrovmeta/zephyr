@@ -41,6 +41,14 @@ void pe_src_init(const struct device *dev)
 	/* Initialize timers */
 	usbc_timer_init(&pe->pd_t_typec_send_source_cap, PD_T_TYPEC_SEND_SOURCE_CAP_MIN_MS);
 	usbc_timer_init(&pe->pd_t_ps_hard_reset, PD_T_PS_HARD_RESET_MAX_MS);
+	/*
+	 * No state stops the NoResponseTimer on its exit, so a detach soon
+	 * after a Hard Reset leaves it running. Stop it first: initializing a
+	 * running timer corrupts the kernel's timeout list, and a time out
+	 * left over from before the detach would act on this attach.
+	 */
+	usbc_timer_stop(&pe->pd_t_no_response);
+	usbc_timer_init(&pe->pd_t_no_response, PD_T_NO_RESPONSE_MAX_MS);
 
 	/* Goto startup state */
 	pe_set_state(dev, PE_SRC_STARTUP);
