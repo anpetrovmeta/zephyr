@@ -1215,38 +1215,6 @@ static enum smf_state_result pe_sender_response_run(void *obj)
 #endif
 #ifdef CONFIG_USBC_CSM_SUPPORTS_SOURCE
 		/* Source states */
-		case PE_SRC_DISCOVERY:
-			/*
-			 * The Policy Engine Shall go to the PE_SRC_Disabled state when:
-			 *      1) The Port Partners have not been PD Connected
-			 *      2) And the NoResponseTimer times out
-			 *      3) And the HardResetCounter > nHardResetCount.
-			 */
-			if ((atomic_test_bit(pe->flags, PE_FLAGS_HAS_BEEN_PD_CONNECTED) == false) &&
-			    pe->hard_reset_counter > PD_N_HARD_RESET_COUNT) {
-				pe_set_state(dev, PE_SUSPEND);
-			}
-			break;
-		case PE_SRC_SEND_CAPABILITIES:
-			/*
-			 * The Policy Engine Shall go to the ErrorRecovery state when:
-			 *      1) The Port Partners have previously been PD Connected
-			 *      2) And the NoResponseTimer times out
-			 *      3) And the HardResetCounter > nHardResetCount
-			 */
-			if (atomic_test_bit(pe->flags, PE_FLAGS_HAS_BEEN_PD_CONNECTED) &&
-			    pe->hard_reset_counter > PD_N_HARD_RESET_COUNT) {
-				usbc_request(dev, REQUEST_TC_ERROR_RECOVERY);
-			}
-			/*
-			 * The Policy Engine Shall transition to the PE_SRC_Hard_Reset
-			 * state when:
-			 *      1) The SenderResponseTimer times out
-			 */
-			else {
-				pe_set_state(dev, PE_SRC_HARD_RESET);
-			}
-			break;
 		case PE_GET_SINK_CAP:
 			pe_send_soft_reset(dev, PD_PACKET_SOP);
 			break;

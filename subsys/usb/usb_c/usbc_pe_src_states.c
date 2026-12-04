@@ -157,6 +157,22 @@ enum smf_state_result pe_src_discovery_run(void *obj)
 	const struct device *dev = pe->dev;
 
 	/*
+	 * The Policy Engine Shall go to the PE_SRC_Disabled state when:
+	 *	1) The Port Partners have not been PD Connected
+	 *	2) And the NoResponseTimer times out
+	 *	3) And the HardResetCounter > nHardResetCount.
+	 *
+	 * The timer is checked last, so that a time out that doesn't end
+	 * this state is left for PE_SRC_Send_Capabilities to act on.
+	 */
+	if (!atomic_test_bit(pe->flags, PE_FLAGS_HAS_BEEN_PD_CONNECTED) &&
+	    pe->hard_reset_counter > PD_N_HARD_RESET_COUNT &&
+	    usbc_timer_expired(&pe->pd_t_no_response)) {
+		pe_set_state(dev, PE_SRC_DISABLED);
+		return SMF_EVENT_PROPAGATE;
+	}
+
+	/*
 	 * The Policy Engine Shall transition to the PE_SRC_Send_Capabilities state when:
 	 *	1) The SourceCapabilityTimer times out
 	 *	2) And CapsCounter ≤ nCapsCount
@@ -202,6 +218,24 @@ enum smf_state_result pe_src_send_capabilities_run(void *obj)
 	struct usbc_port_data *data = dev->data;
 	struct protocol_layer_rx_t *prl_rx = data->prl_rx;
 
+	/*
+	 * The NoResponseTimer runs from a Hard Reset until Source_Capabilities
+	 * is sent. When it times out, the Source sends another Hard Reset,
+	 * until the HardResetCounter exceeds nHardResetCount. Then it goes
+	 * to ErrorRecovery if the Port Partners have been PD Connected, or to
+	 * PE_SRC_Disabled if they have not.
+	 */
+	if (usbc_timer_expired(&pe->pd_t_no_response)) {
+		if (pe->hard_reset_counter <= PD_N_HARD_RESET_COUNT) {
+			pe_set_state(dev, PE_SRC_HARD_RESET);
+		} else if (atomic_test_bit(pe->flags, PE_FLAGS_HAS_BEEN_PD_CONNECTED)) {
+			usbc_request(dev, REQUEST_TC_ERROR_RECOVERY);
+		} else {
+			pe_set_state(dev, PE_SRC_DISABLED);
+		}
+		return SMF_EVENT_PROPAGATE;
+	}
+
 	switch (pe->submachine) {
 	case SM_WAIT_FOR_TX:
 		/*
@@ -238,6 +272,8 @@ enum smf_state_result pe_src_send_capabilities_run(void *obj)
 			union pd_header header = prl_rx->emsg.header;
 
 			if (received_data_message(dev, header, PD_DATA_REQUEST)) {
+				/* The Sink answered, so the Port Partners are PD Connected */
+				atomic_set_bit(pe->flags, PE_FLAGS_HAS_BEEN_PD_CONNECTED);
 				/* Set to highest revision supported by both ports */
 				prl_set_rev(dev, PD_PACKET_SOP,
 					    MIN(PD_REV30, header.specification_revision));
@@ -744,4 +780,7 @@ void pe_src_hard_reset_entry(void *obj)
 	 * the PHY Layer
 	 */
 	prl_execute_hard_reset(dev);
+
+	/* Increment the HardResetCounter */
+	pe->hard_reset_counter++;
 }
