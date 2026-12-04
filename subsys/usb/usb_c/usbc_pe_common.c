@@ -924,6 +924,11 @@ enum smf_state_result pe_get_sink_cap_run(void *obj)
 		if (!atomic_test_and_clear_bit(pe->flags, PE_FLAGS_TX_COMPLETE)) {
 			break;
 		}
+		/*
+		 * Started here, since this state clears PE_FLAGS_TX_COMPLETE
+		 * before the parent state runs
+		 */
+		usbc_timer_start(&pe->pd_t_sender_response);
 		pe->submachine = SM_WAIT_FOR_RX;
 		/* fall through */
 	case SM_WAIT_FOR_RX:
@@ -1216,7 +1221,8 @@ static enum smf_state_result pe_sender_response_run(void *obj)
 #ifdef CONFIG_USBC_CSM_SUPPORTS_SOURCE
 		/* Source states */
 		case PE_GET_SINK_CAP:
-			pe_send_soft_reset(dev, PD_PACKET_SOP);
+			/* No Sink_Capabilities in time: back to Ready, as on a Reject */
+			pe_set_ready_state(dev);
 			break;
 #endif
 		/*

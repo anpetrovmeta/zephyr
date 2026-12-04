@@ -248,6 +248,11 @@ enum smf_state_result pe_src_send_capabilities_run(void *obj)
 			usbc_timer_stop(&pe->pd_t_no_response);
 			pe->hard_reset_counter = 0;
 			pe->caps_counter = 0;
+			/*
+			 * Started here, since this state clears
+			 * PE_FLAGS_TX_COMPLETE before the parent state runs
+			 */
+			usbc_timer_start(&pe->pd_t_sender_response);
 			pe->submachine = SM_WAIT_FOR_RX;
 		}
 		/*
